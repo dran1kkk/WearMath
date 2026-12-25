@@ -3,15 +3,15 @@ plugins {
 }
 
 android {
-    namespace 'com.example.wearapp'
-    compileSdk 34
+    namespace 'dev.dran1kkk.wearmath'
+    compileSdk 36
 
     defaultConfig {
-        applicationId "com.example.wearapp"
+        applicationId "dev.dran1kkk.wearmath"
         minSdk 28
         targetSdk 34
-        versionCode 1
-        versionName "1.0"
+        versionCode 2
+        versionName "1.1.0"
     }
 
     buildTypes {
@@ -19,8 +19,4 @@ android {
             minifyEnabled false
         }
     }
-}
-
-dependencies {
-    implementation 'androidx.wear:wear:1.3.0'
 }

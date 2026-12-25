@@ -1,4 +1,4 @@
-package com.example.wearapp;
+package dev.dran1kkk.wearmath;
 
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;

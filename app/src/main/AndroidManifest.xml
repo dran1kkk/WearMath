@@ -6,7 +6,7 @@
     <application
         android:allowBackup="true"
         android:icon="@drawable/ic_launcher"
-        android:label="Билеты"
+        android:label="WearMath"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
 
         <meta-data
@@ -15,6 +15,7 @@
 
         <activity
             android:name=".MainActivity"
+            android:taskAffinity="${applicationId}.reader"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
