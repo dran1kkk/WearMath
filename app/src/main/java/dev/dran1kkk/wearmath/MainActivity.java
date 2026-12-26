@@ -41,8 +41,9 @@ public final class MainActivity extends Activity {
         content.setGravity(Gravity.CENTER_HORIZONTAL);
         // Wide enough for formulas. Allow first and last lines to reach the centre.
         boolean round=getResources().getConfiguration().isScreenRound();
-        int inset=round ? Math.round(width*.105f) : dp(10);
-        content.setPadding(inset,round ? width/5 : dp(12),inset,round ? width/3 : dp(16));
+        // Half-chord at 20% of the diameter is 40% of the diameter.
+        int inset=round ? Math.round(width*.10f)+dp(3) : dp(10);
+        content.setPadding(inset,round ? width/4 : dp(12),inset,round ? width/3 : dp(16));
         scroll.addView(content,new ScrollView.LayoutParams(-1,-2));
         setContentView(scroll);
         scroll.requestFocus();
@@ -241,7 +242,7 @@ public final class MainActivity extends Activity {
             pan.setHorizontalScrollBarEnabled(true);
             pan.addView(tv,new FrameLayout.LayoutParams(-2,-2));
             content.addView(pan,new LinearLayout.LayoutParams(-1,-2));
-            if(!wide && !type.equals("m")) tv.setMaxWidth(max);
+            if(!wide && !type.equals("m")) tv.setMaxWidth(max+tv.getPaddingLeft()+tv.getPaddingRight());
         } else content.addView(tv,new LinearLayout.LayoutParams(-1,-2));
         return tv;
     }

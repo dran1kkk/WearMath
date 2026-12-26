@@ -10,7 +10,7 @@ import java.util.regex.*;
 final class Formula {
     private static final Pattern MATRIX_ROW=Pattern.compile("^\\|(.+)\\|(.*)$");
 
-    private static final Pattern SPECIAL=Pattern.compile("[¼½¾⅐-⅞/⇒⇔√∫\\[]");
+    private static final Pattern SPECIAL=Pattern.compile("[=≠±^¼½¾⅐-⅞/⇒⇔√∫\\[]");
     static boolean needsLayout(String text) {
         return SPECIAL.matcher(text).find();
     }

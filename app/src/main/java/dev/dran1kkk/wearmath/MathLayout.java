@@ -278,28 +278,78 @@ final class MathLayout {
                     continue;
                 }
             }
-            List<Token> tokens=tokens(part,0);
-            int n=tokens.size();
-            for(int start=0;start<n;){
-                float w=0;
-                int end=start,cut=-1;
-                while(end<n){
-                    Token t=tokens.get(end);
-                    float next=w+(end>start?t.gap:0)+t.box.w;
-                    if(end>start && next>limit*1.065f)break;
-                    if(end>start && w>limit*.40f && "=⇒⇔+−≠".contains(t.raw)
-                            && !"=⇒⇔(".contains(tokens.get(end-1).raw))cut=end;
-                    w=next;end++;
-                }
-                if(end<n && end>start+1 && !"=⇒⇔+−≠".contains(tokens.get(end).raw)){
-                    if(cut>start && !",.;:)".contains(tokens.get(end).raw))end=cut;
-                    else if("=⇒⇔+−≠·∫".contains(tokens.get(end-1).raw))end--;
-                }
-                Box line=pack(tokens,start,end);
-                result.add(line.w>limit?line.scaled(limit/line.w):line);
-                start=end;
-            }
+            wrap(tokens(part,0),result);
         }
         return result;
+    }
+
+    private static boolean prose(Token t){
+        return CYR.matcher(t.raw).find();
+    }
+    private static boolean operatorToken(String raw){
+        return raw.length()==1 && "=⇒⇔≠+−±<>≤≥".contains(raw);
+    }
+    // Cost of putting a break immediately before token i.
+    private static float breakCost(List<Token> ts,int i){
+        Token a=ts.get(i-1),b=ts.get(i);
+        String l=a.raw,r=b.raw;
+        if("([«".contains(l) || ".,;:!?)]»%".contains(r))return 5000;
+        if(operatorToken(l) || "·∫".contains(l))return 2000;
+        if("·".equals(r))return 65;
+        if(",;:.".contains(l))return 0;
+        if(prose(a)||prose(b)){
+            if(prose(a) && l.length()<=2)return 9;
+            return b.gap>0?1:18;
+        }
+        if(operatorToken(r))return "⇒⇔".contains(r)?1:"=≠".contains(r)?3:5;
+        return b.gap>0?32:100;
+    }
+
+    // Optimise the complete paragraph so a nearly full line cannot strand
+    // punctuation or a small fragment of an equation on the next one.
+    private void wrap(List<Token> ts,List<Box> out){
+        // Keep a short coefficient, optional multiplication dot and exponential
+        // together. Long products can still continue with a leading dot.
+        for(int i=1;i<ts.size();i++){
+            if(!ts.get(i).raw.startsWith("e^"))continue;
+            int start=i-("·".equals(ts.get(i-1).raw)?2:1);
+            if(start<0)continue;
+            Token a=ts.get(start);
+            if(!a.operand() || prose(a) || operatorToken(a.raw) ||
+                    "∫([".contains(a.raw) || a.box.w>3f)continue;
+            Box product=pack(ts,start,i+1);
+            if(product.w>limit*1.30f)continue;
+            ts.subList(start,i+1).clear();
+            ts.add(start,new Token("product",product,a.gap));
+            i=start;
+        }
+        int n=ts.size();
+        float[] best=new float[n+1],cost=new float[n+1];
+        int[] next=new int[n];
+        for(int i=1;i<n;i++)cost[i]=breakCost(ts,i);
+        for(int i=n-1;i>=0;i--){
+            float width=0;
+            best[i]=Float.POSITIVE_INFINITY;
+            for(int j=i;j<n;j++){
+                Token t=ts.get(j);
+                width+=t.box.w+(j==i?0:t.gap);
+                float ratio=width/limit;
+                // An oversized atom may still need a closing delimiter.
+                if(j>i && ratio>1.16f && cost[j]<1000)break;
+                float spare=Math.max(0,1-ratio);
+                float shrink=Math.max(0,ratio-1);
+                float score=best[j+1]+cost[j+1]+8+shrink*shrink*320
+                        +spare*spare*(j+1==n?4:16);
+                if(j==i && i>0 && ratio<.25f)score+=10;
+                if(score<best[i]){
+                    best[i]=score;
+                    next[i]=j+1;
+                }
+            }
+        }
+        for(int i=0;i<n;i=next[i]){
+            Box b=pack(ts,i,next[i]);
+            out.add(b.w>limit?b.scaled(limit/b.w):b);
+        }
     }
 }
