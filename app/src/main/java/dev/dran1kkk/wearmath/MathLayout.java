@@ -206,7 +206,7 @@ final class MathLayout {
             String raw=s.substring(begin,i);
             if(!items.isEmpty()){
                 Token prev=items.get(items.size()-1);
-                if(prev.raw.endsWith("²") && prev.raw.startsWith("∂"))attach=true;
+                if((prev.raw.equals("∂²") || prev.raw.equals("d²")) && Character.isLetter(c))attach=true;
                 if("−".equals(prev.raw) && gap==0)gap=.17f;
                 if(attach && prev.operand() && gap==0 && !"∫".equals(prev.raw)){
                     items.remove(items.size()-1);
@@ -226,10 +226,58 @@ final class MathLayout {
         }
         return items;
     }
+    private Box system(String[] equations) {
+        float pad=Math.min(.8f,limit*.20f);
+        float available=limit-pad;
+        MathLayout inner=new MathLayout(font,available);
+        List<Box> rows=new ArrayList<>();
+        float width=0,height=0;
+        for(String equation:equations){
+            String value=equation.substring(2).trim();
+            Box full=packed(value,0);
+            // Keep short equations intact. Wrap long ones at normal operator breaks.
+            if(full.w<=available*1.35f){
+                rows.add(full.w>available?full.scaled(available/full.w):full);
+            } else {
+                rows.addAll(inner.lines(value));
+            }
+        }
+        for(Box b:rows){
+            width=Math.max(width,b.w);
+            height+=b.up+b.down+.18f;
+        }
+        float half=height/2;
+        return new Box(width+pad,half,half,(s,x,y,z)->{
+            float h=half*z, pen=.06f*z, mid=x+pad*.44f*z;
+            float bend=Math.min(.35f*z,h*.45f);
+            for(int sign:new int[]{-1,1}){
+                float edge=y+sign*h;
+                s.curve(x+.05f*z,y,mid,y,mid,y+sign*bend,pen);
+                s.line(mid,y+sign*bend,mid,edge-sign*bend,pen);
+                s.curve(mid,edge-sign*bend,mid,edge,x+pad*.85f*z,edge,pen);
+            }
+            float top=y-h+.09f*z;
+            for(Box b:rows){
+                b.draw.on(s,x+pad*z,top+b.up*z,z);
+                top+=(b.up+b.down+.18f)*z;
+            }
+        });
+    }
     List<Box> lines(String source) {
         List<Box> result=new ArrayList<>();
         String normalized=source.replace("''","″").replace("'","′");
-        for(String part:normalized.split("\\n")){
+        String[] parts=normalized.split("\\n");
+        for(int i=0;i<parts.length;i++){
+            String part=parts[i];
+            if(part.startsWith("{ ")){
+                int end=i+1;
+                while(end<parts.length && parts[end].startsWith("{ "))end++;
+                if(end>i+1){
+                    result.add(system(Arrays.copyOfRange(parts,i,end)));
+                    i=end-1;
+                    continue;
+                }
+            }
             List<Token> tokens=tokens(part,0);
             int n=tokens.size();
             for(int start=0;start<n;){

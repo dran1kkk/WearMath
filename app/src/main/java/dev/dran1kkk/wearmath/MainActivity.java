@@ -233,7 +233,7 @@ public final class MainActivity extends Activity {
         tv.setPadding(dp(4),dp(5),dp(4),dp(5));
         tv.setGravity(Gravity.START);
         boolean wide=page==ZOOM && !raw.matches("(?s).*?[а-яА-ЯёЁ]{4,}.*");
-        tv.setText(Formula.layout(answer?"Ответ: "+raw:raw,type,wide ? max*6 : max,tv.getPaint()));
+        tv.setText(Formula.layout(answer?"Ответ:\n"+raw:raw,type,wide ? max*6 : max,tv.getPaint()));
         if (wide) tv.setHorizontallyScrolling(true);
         tv.setContentDescription(raw);
         if(type.equals("m") || page==ZOOM) {
