@@ -207,7 +207,8 @@ public final class MainActivity extends Activity {
             JSONArray block=blocks.getJSONArray(i);
             String type=block.getString(0), raw=block.getString(1);
             boolean answer=type.equals("ans");
-            if ("f".equals(type)||"m".equals(type)||"s".equals(type)||answer) {
+            if ("f".equals(type) || "m".equals(type) || "s".equals(type) || answer ||
+                    Formula.needsLayout(raw)) {
                 TextView line=math(type,raw,scale);
                 if(answer) line.setBackground(round(0xff16301d,10));
                 line.setOnClickListener(v->{
@@ -226,13 +227,15 @@ public final class MainActivity extends Activity {
     private TextView math(String type,String raw,float scale) {
         boolean answer=type.equals("ans");
         int max=width-content.getPaddingLeft()-content.getPaddingRight()-dp(10);
-        TextView tv=make(14*scale,answer?GREEN:GOLD,false);
-        tv.setTypeface(Typeface.SERIF);
+        boolean prose="p".equals(type)||"b".equals(type)||"h".equals(type);
+        TextView tv=make((prose?13:14)*scale,answer?GREEN:prose?WHITE:GOLD,false);
+        tv.setTypeface(prose?Typeface.DEFAULT:Typeface.SERIF,prose && !"p".equals(type)?Typeface.BOLD:Typeface.NORMAL);
         tv.setPadding(dp(4),dp(5),dp(4),dp(5));
         tv.setGravity(Gravity.START);
         boolean wide=page==ZOOM && !raw.matches("(?s).*?[а-яА-ЯёЁ]{4,}.*");
-        tv.setText(Formula.layout(answer?"Ответ: "+raw:raw,type,wide ? max*4 : max));
+        tv.setText(Formula.layout(answer?"Ответ: "+raw:raw,type,wide ? max*6 : max,tv.getPaint()));
         if (wide) tv.setHorizontallyScrolling(true);
+        tv.setContentDescription(raw);
         if(type.equals("m") || page==ZOOM) {
             HorizontalScrollView pan=new HorizontalScrollView(this);
             pan.setHorizontalScrollBarEnabled(true);

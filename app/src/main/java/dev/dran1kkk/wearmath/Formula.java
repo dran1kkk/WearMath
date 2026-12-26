@@ -8,13 +8,14 @@ import java.util.regex.*;
 
 /** Inline math for the notation in tickets.json. Unknown notation stays readable as text. */
 final class Formula {
-    private static final String GROUP="(?:\\((?:[^()\\n]|\\([^()\\n]*\\))*\\)|\\[[^\\]\\n]*\\])";
-    private static final String WORD="[∂a-zA-Z0-9α-ωΑ-Ω′'⁰¹²³⁴⁵⁶⁷⁸⁹₀-₉ₙᵢ]+";
-    private static final String TERM="(?:"+WORD+"(?:"+GROUP+")?|"+GROUP+")[²³⁴ⁿ!]*";
-    private static final Pattern PART=Pattern.compile("("+TERM+") */ *("+TERM+")|√([0-9]+|[a-zA-Z])");
     private static final Pattern MATRIX_ROW=Pattern.compile("^\\|(.+)\\|(.*)$");
 
-    static CharSequence layout(String input,String kind,int limit) {
+    private static final Pattern SPECIAL=Pattern.compile("[¼½¾⅐-⅞/⇒⇔√∫\\[]");
+    static boolean needsLayout(String text) {
+        return SPECIAL.matcher(text).find();
+    }
+
+    static CharSequence layout(String input,String kind,int limit,Paint paint) {
         if ("m".equals(kind)) {
             String[] rows=input.split("\\n");
             String[][] cells=new String[rows.length][];
@@ -30,35 +31,65 @@ final class Formula {
             result.setSpan(new Matrix(cells),0,1,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             return result.append(tail);
         }
-        return inline(input,limit,0);
+        AndroidSurface surface=new AndroidSurface(paint);
+        MathLayout layout=new MathLayout(surface,Math.max(1f,(limit-3)/paint.getTextSize()));
+        SpannableStringBuilder result=new SpannableStringBuilder();
+        for(MathLayout.Box row:layout.lines(input)) {
+            if(result.length()>0) result.append('\n');
+            result.append("\ufffc",new Row(row),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        return result;
     }
 
-    private static CharSequence inline(String s,int limit,int depth) {
-        if(depth>=3 || (s.indexOf('/')<0 && s.indexOf('√')<0)) return Fmt.format(s);
-        Matcher m=PART.matcher(s);
-        int last=0;
-        SpannableStringBuilder out=new SpannableStringBuilder();
-        while(m.find()) {
-            // Keep the full exponent together, including slashes inside ^(...).
-            int start=s.lastIndexOf("^(",m.start());
-            if(start>=0) {
-                int balance=0;
-                for(int j=start+1;j<m.start();j++) {
-                    if(s.charAt(j)=='(') balance++;
-                    if(s.charAt(j)==')') balance--;
-                }
-                if(balance>0 || start+1==m.start()) continue;
-            }
-            out.append(Fmt.format(s.substring(last,m.start())));
-            boolean root=m.group(3)!=null;
-            String top=root?m.group(3):m.group(1);
-            String bottom=root?null:m.group(2);
-            out.append("\ufffc",new Stack(inline(top,limit,depth+1),
-                    root?null:inline(bottom,limit,depth+1),limit),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            last=m.end();
+    private static final class AndroidSurface implements MathLayout.Surface {
+        final Paint paint;
+        final float em;
+        Canvas canvas;
+        AndroidSurface(Paint source){
+            paint=new Paint(source);
+            paint.setAntiAlias(true);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setSubpixelText(true);
+            em=source.getTextSize();
         }
-        return out.append(Fmt.format(s.substring(last)));
+        public float width(String text){return paint.measureText(text)/em;}
+        public void text(String text,float x,float y,float size) {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setTextSize(size);
+            canvas.drawText(text,x,y,paint);
+        }
+        public void line(float x,float y,float end,float bottom,float stroke) {
+            paint.setStrokeWidth(stroke);
+            canvas.drawLine(x,y,end,bottom,paint);
+        }
+        public void curve(float x,float y,float cx,float cy,float end,float bottom,float stroke){
+            android.graphics.Path path=new android.graphics.Path();
+            path.moveTo(x,y);path.quadTo(cx,cy,end,bottom);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(stroke);
+            canvas.drawPath(path,paint);
+        }
     }
+
+    private static final class Row extends ReplacementSpan {
+        private final MathLayout.Box row;
+        Row(MathLayout.Box row){this.row=row;}
+        @Override public int getSize(Paint p,CharSequence s,int start,int end,Paint.FontMetricsInt fm){
+            float em=p.getTextSize();
+            if(fm!=null){
+                fm.top=fm.ascent=-(int)Math.ceil((row.up+.34f)*em);
+                fm.bottom=fm.descent=(int)Math.ceil((row.down-.19f)*em);
+            }
+            return (int)Math.ceil(row.w*em);
+        }
+        @Override public void draw(Canvas canvas,CharSequence text,int start,int end,float x,
+                                  int top,int y,int bottom,Paint paint){
+            AndroidSurface surface=new AndroidSurface(paint);
+            surface.canvas=canvas;
+            row.draw.on(surface,x,y-.27f*surface.em,surface.em);
+        }
+    }
+
 
     private static StaticLayout line(CharSequence value,Paint paint,float scale) {
         TextPaint p=new TextPaint(paint);
@@ -103,38 +134,6 @@ final class Formula {
             pen.setStrokeWidth(Math.max(1,em*.052f));
             paint(c,pen);
             c.restore();
-        }
-    }
-
-    private static final class Stack extends Box {
-        final CharSequence numerator,denominator;
-        StaticLayout a,b;
-        Stack(CharSequence n,CharSequence d,int max) {
-            numerator=n;denominator=d;limit=max;
-        }
-        @Override void measure(Paint p) {
-            a=line(numerator,p,denominator==null?1:.88f);
-            if(denominator==null) {
-                w=a.getWidth()+em*.85f;h=a.getHeight()+em*.18f;
-            } else {
-                b=line(denominator,p,.88f);
-                w=Math.max(a.getWidth(),b.getWidth())+em*.42f;
-                h=a.getHeight()+b.getHeight()+em*.38f;
-            }
-        }
-        @Override void paint(Canvas c,Paint p) {
-            if(b==null) {
-                float bar=.12f*em;
-                c.drawLines(new float[]{.04f*em,h*.54f,.22f*em,h*.49f,
-                        .22f*em,h*.49f,.4f*em,h*.9f,.4f*em,h*.9f,.66f*em,bar,
-                        .66f*em,bar,w-.05f*em,bar},p);
-                place(c,a,w/2+.34f*em,.18f*em,p);
-            } else {
-                place(c,a,w/2,.05f*em,p);
-                float bar=a.getHeight()+em*.19f;
-                c.drawLine(.09f*em,bar,w-.09f*em,bar,p);
-                place(c,b,w/2,bar+em*.14f,p);
-            }
         }
     }
 
